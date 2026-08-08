@@ -34,18 +34,13 @@ export async function POST(request: Request) {
 
     const bytes = new Uint8Array(await file.arrayBuffer())
     const inspection = inspectPdf(bytes)
-    const analysis = processHealthcareDocument(inspection)
+    const result = processHealthcareDocument(inspection)
 
     return NextResponse.json({
       documentId: `DOC-${randomUUID().slice(0, 8).toUpperCase()}`,
       fileName: file.name,
-      pages: inspection.pageCount,
       textCharacters: inspection.markdown?.length ?? 0,
-      engine: inspection.engine,
-      pdfType: inspection.pdfType,
-      classificationConfidence: inspection.classificationConfidence,
-      pagesNeedingOcr: inspection.pagesNeedingOcr,
-      ...analysis,
+      ...result,
     })
   } catch (error) {
     const detail = error instanceof Error ? error.message.toLowerCase() : ""
