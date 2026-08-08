@@ -3,3 +3,7 @@
 .playwright/
 test-results/
 playwright-report/
+
+# Local generation and inspection artifacts
+/output/
+/tmp/
