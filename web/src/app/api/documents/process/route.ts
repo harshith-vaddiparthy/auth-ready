@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto"
 
 import { NextResponse } from "next/server"
-import { extractText, getDocumentProxy } from "unpdf"
 
-import { analyzeHealthcareText } from "@/lib/analyze-healthcare-text"
+import { inspectPdf } from "@/lib/pdf-inspector-adapter"
+import { processHealthcareDocument } from "@/lib/process-healthcare-document"
 
 export const runtime = "nodejs"
 
@@ -33,19 +33,29 @@ export async function POST(request: Request) {
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer())
-    const pdf = await getDocumentProxy(bytes)
-    const extracted = await extractText(pdf, { mergePages: true })
-    const text = Array.isArray(extracted.text) ? extracted.text.join("\n") : extracted.text
-    const analysis = analyzeHealthcareText(text)
+    const inspection = inspectPdf(bytes)
+    const analysis = processHealthcareDocument(inspection)
 
     return NextResponse.json({
       documentId: `DOC-${randomUUID().slice(0, 8).toUpperCase()}`,
       fileName: file.name,
-      pages: extracted.totalPages,
-      textCharacters: text.length,
+      pages: inspection.pageCount,
+      textCharacters: inspection.markdown?.length ?? 0,
+      engine: inspection.engine,
+      pdfType: inspection.pdfType,
+      classificationConfidence: inspection.classificationConfidence,
+      pagesNeedingOcr: inspection.pagesNeedingOcr,
       ...analysis,
     })
-  } catch {
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.toLowerCase() : ""
+    if (detail.includes("encrypted") || detail.includes("password")) {
+      return NextResponse.json(
+        { error: "Password-protected PDFs are not supported." },
+        { status: 422 },
+      )
+    }
+
     return NextResponse.json(
       { error: "This PDF could not be read. It may be damaged, encrypted, or unsupported." },
       { status: 422 },
