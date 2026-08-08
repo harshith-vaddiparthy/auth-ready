@@ -129,7 +129,7 @@ Password-protected, damaged, and unsupported PDFs return a readable `422` error 
 
 The current codebase is verified with:
 
-- 9 passing unit tests across 4 test files;
+- 10 passing unit tests across 5 test files;
 - a clean ESLint run;
 - a successful optimized Next.js production build; and
 - a history-aware secret scan before public release.
