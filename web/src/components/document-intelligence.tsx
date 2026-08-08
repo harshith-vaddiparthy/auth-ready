@@ -16,6 +16,10 @@ import {
 import { useRef, useState } from "react"
 
 import { authorizationPackets, getQueueSummary, type PacketStatus } from "@/lib/authready-data"
+import {
+  normalizeDocumentClassification,
+  type DocumentPdfType,
+} from "@/lib/document-classification"
 
 type ExtractedField = {
   label: string
@@ -28,7 +32,7 @@ type ProcessResult = {
   fileName: string
   pages: number
   engine: "firecrawl-pdf-inspector"
-  pdfType: "TextBased" | "Scanned" | "ImageBased" | "Mixed"
+  pdfType: DocumentPdfType
   classificationConfidence: number
   pagesNeedingOcr: number[]
   status: "ready" | "review"
@@ -86,6 +90,7 @@ export function DocumentIntelligence() {
   const [error, setError] = useState("")
   const [isDragging, setIsDragging] = useState(false)
   const summary = getQueueSummary(authorizationPackets)
+  const classification = normalizeDocumentClassification(result)
 
   async function processFile(file?: File) {
     if (!file) return
@@ -193,14 +198,14 @@ export function DocumentIntelligence() {
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{result.pages} pages · {result.textCharacters.toLocaleString()} text characters</span>
                     <span className="rounded-full bg-primary/8 px-2 py-0.5 font-semibold text-primary ring-1 ring-inset ring-primary/15">
-                      {pdfTypeLabels[result.pdfType]}
+                      {pdfTypeLabels[classification.pdfType]}
                     </span>
                     <span className="hidden sm:inline">Firecrawl PDF Inspector</span>
                   </div>
-                  {result.pagesNeedingOcr.length > 0 ? (
+                  {classification.pagesNeedingOcr.length > 0 ? (
                     <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-amber-700">
                       <ScanTextIcon className="size-3.5" />
-                      OCR required on {result.pagesNeedingOcr.length === 1 ? "page" : "pages"} {result.pagesNeedingOcr.map((page) => page + 1).join(", ")}
+                      OCR required on {classification.pagesNeedingOcr.length === 1 ? "page" : "pages"} {classification.pagesNeedingOcr.map((page) => page + 1).join(", ")}
                     </p>
                   ) : null}
                 </div>
