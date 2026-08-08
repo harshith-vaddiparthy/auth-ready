@@ -56,4 +56,36 @@ Authorization Number: PA-774920
     expect(field("Authorization number")?.value).toBe("PA-774920")
     expect(field("Patient phone")?.group).toBe("Patient")
   })
+
+  it("extracts evidence from PDF Inspector Markdown tables and bold key-value pairs", () => {
+    const markdown = `
+**Authorization request ID** PA-SYN-2026-00817 **Request priority** Routine-standard review **Primary diagnosis** M54.16 - Radiculopathy, lumbar region
+
+|Field||Value||Field|Value||
+|---|---|---|---|---|---|---|
+|Facility test ID|Address|Scheduling contact|
+|Legal name||Alexandra Testpatient||Date of birth|1985-02-14||
+|Administrative sex||Female||Address|100 Test Data Way, Example City||
+|Mobile phone||202-555-0123||Member ID|SPH-TEST-8842-XY||
+|Payer / health plan||Synthetic Preferred Health PPO||Group number|GRP-TEST-4019||
+|Plan product||Synthetic Preferred PPO Gold||Ordering provider|Morgan Demo, MD - Family Medicine||
+|Ordering provider ID||TEST-NPI-ORDER-10001||Servicing facility name|Example Advanced Imaging Center||
+|Requested service||MRI lumbar spine without contrast||Symptom duration|12 weeks||
+|Conservative care||10+ weeks home program, 6 PT visits, medication trials||Requested start date|2026-08-15||
+`
+    const result = analyzeHealthcareText(markdown, [
+      { page: 0, markdown, needsOcr: false, ocrReason: null },
+    ])
+    const field = (label: string) => result.fields.find((item) => item.label === label)
+
+    expect(field("Patient")?.value).toBe("Alexandra Testpatient")
+    expect(field("Payer")?.value).toBe("Synthetic Preferred Health PPO")
+    expect(field("Address")?.value).toBe("100 Test Data Way, Example City")
+    expect(field("Ordering provider")?.value).toContain("Morgan Demo")
+    expect(field("NPI")?.value).toBe("TEST-NPI-ORDER-10001")
+    expect(field("Requested service")?.value).toBe("MRI lumbar spine without contrast")
+    expect(field("Prior treatment")?.value).toContain("6 PT visits")
+    expect(field("Authorization number")?.value).toBe("PA-SYN-2026-00817")
+    expect(field("Urgency")?.value).toBe("Routine-standard review")
+  })
 })

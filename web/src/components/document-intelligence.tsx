@@ -1,79 +1,69 @@
 "use client"
 
 import {
-  AlertTriangleIcon,
   CheckCircle2Icon,
   ChevronRightIcon,
   CircleDashedIcon,
   Clock3Icon,
-  FileTextIcon,
   LoaderCircleIcon,
   ScanTextIcon,
-  ShieldCheckIcon,
-  SparklesIcon,
   UploadCloudIcon,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
+import { EvidenceWorkspace } from "@/components/evidence-workspace"
+import { PdfPreview } from "@/components/pdf-preview"
 import { authorizationPackets, getQueueSummary, type PacketStatus } from "@/lib/authready-data"
-import {
-  normalizeDocumentClassification,
-  type DocumentPdfType,
-} from "@/lib/document-classification"
+import type { ProcessResult } from "@/lib/document-types"
+import { createPdfPreviewUrl } from "@/lib/pdf-preview-url"
 
-type ExtractedField = {
-  label: string
-  value: string
-  confidence: number
-}
+const sampleMarkdown = `# Lumbar Spine MRI Referral
 
-type ProcessResult = {
-  documentId: string
-  fileName: string
-  pages: number
-  engine: "firecrawl-pdf-inspector"
-  pdfType: DocumentPdfType
-  classificationConfidence: number
-  pagesNeedingOcr: number[]
-  status: "ready" | "review"
-  confidence: number
-  summary: string
-  fields: ExtractedField[]
-  warnings: string[]
-  textCharacters: number
-}
+Patient Name: Maya Srinivasan
+Date of Birth: 04/14/1987
+Sex: Female
+Address: 42 Cedar Avenue, Austin, TX 78701
+Patient Phone: (512) 555-0187
+Payer: NorthCare
+Member ID: NC-4829017
+Group ID: GRP-8821
+Plan: NorthCare Gold PPO
+Ordering Provider: Dr. Evelyn Chen
+NPI: 1234567890
+Facility: Austin Imaging Center
+Provider Phone: (512) 555-0199
+Requested Service: MRI lumbar spine without contrast
+Diagnosis: M54.16 Lumbar radiculopathy
+Symptoms: Persistent lower back pain with right leg numbness
+Symptom Duration: 8 weeks
+Prior Treatment: Six weeks of physical therapy and NSAIDs
+Urgency: Routine
+Service Date: 08/21/2026`
+
+const sampleFields: ProcessResult["fields"] = [
+  ["Patient", "Patient", "Maya Srinivasan", 98, 0], ["Date of birth", "Patient", "04/14/1987", 97, 0], ["Sex", "Patient", "Female", 96, 0], ["Address", "Patient", "42 Cedar Avenue, Austin, TX 78701", 92, 0], ["Patient phone", "Patient", "(512) 555-0187", 93, 0],
+  ["Payer", "Coverage", "NorthCare", 98, 1], ["Member ID", "Coverage", "NC-4829017", 97, 1], ["Group ID", "Coverage", "GRP-8821", 94, 1], ["Plan", "Coverage", "NorthCare Gold PPO", 91, 1],
+  ["Ordering provider", "Provider", "Dr. Evelyn Chen", 96, 0], ["NPI", "Provider", "1234567890", 99, 0], ["Facility", "Provider", "Austin Imaging Center", 95, 0], ["Provider phone", "Provider", "(512) 555-0199", 93, 0],
+  ["Requested service", "Clinical", "MRI lumbar spine without contrast", 96, 0], ["Diagnosis", "Clinical", "M54.16 Lumbar radiculopathy", 94, 0], ["Symptoms / indication", "Clinical", "Persistent lower back pain with right leg numbness", 91, 2], ["Symptom duration", "Clinical", "8 weeks", 89, 2], ["Prior treatment", "Clinical", "Six weeks of physical therapy and NSAIDs", 86, 2],
+  ["Urgency", "Authorization", "Routine", 95, 0], ["Service date", "Authorization", "08/21/2026", 92, 0], ["Authorization number", "Authorization", "Not detected", 0, null],
+].map(([label, group, value, confidence, sourcePage]) => ({ label, group, value, confidence, sourcePage })) as ProcessResult["fields"]
 
 const sampleResult: ProcessResult = {
-  documentId: "DEMO-1048",
-  fileName: "maya-s_referral-packet.pdf",
-  pages: 4,
-  engine: "firecrawl-pdf-inspector",
-  pdfType: "TextBased",
-  classificationConfidence: 0.98,
-  pagesNeedingOcr: [],
-  status: "review",
-  confidence: 84,
-  summary: "Lumbar spine MRI referral with clinical notes and insurance evidence.",
-  fields: [
-    { label: "Patient", value: "Maya Srinivasan", confidence: 98 },
-    { label: "Date of birth", value: "April 14, 1987", confidence: 97 },
-    { label: "Member ID", value: "NC-4829017", confidence: 95 },
-    { label: "Requested service", value: "MRI lumbar spine", confidence: 93 },
-    { label: "Ordering provider", value: "Dr. Evelyn Chen", confidence: 89 },
-    { label: "Diagnosis", value: "M54.16 · Lumbar radiculopathy", confidence: 91 },
+  documentId: "DEMO-1048", fileName: "maya-s_referral-packet.pdf", pageCount: 4,
+  engine: "firecrawl-pdf-inspector", pdfType: "TextBased", classificationConfidence: 0.98,
+  pagesNeedingOcr: [], title: "Lumbar Spine MRI Prior Authorization Packet", processingTimeMs: 38,
+  isComplexLayout: true, pagesWithTables: [1], pagesWithColumns: [2], hasEncodingIssues: false,
+  markdown: sampleMarkdown, status: "review", confidence: 92,
+  summary: "Lumbar spine MRI referral with patient demographics, payer coverage, ordering-provider details, clinical history, and prior conservative treatment.",
+  fields: sampleFields,
+  warnings: ["Authorization number was not confidently detected", "Provider signature requires visual confirmation"],
+  textCharacters: sampleMarkdown.length,
+  pages: [
+    { page: 0, markdown: sampleMarkdown.split("Payer:")[0].trim(), needsOcr: false, ocrReason: null },
+    { page: 1, markdown: "Payer: NorthCare\nMember ID: NC-4829017\nGroup ID: GRP-8821\nPlan: NorthCare Gold PPO", needsOcr: false, ocrReason: null },
+    { page: 2, markdown: "Symptoms: Persistent lower back pain with right leg numbness\nSymptom Duration: 8 weeks\nPrior Treatment: Six weeks of physical therapy and NSAIDs", needsOcr: false, ocrReason: null },
+    { page: 3, markdown: "Clinical order and provider signature page", needsOcr: false, ocrReason: null },
   ],
-  warnings: [
-    "Conservative treatment duration is not documented",
-    "Provider signature requires visual confirmation",
-  ],
-  textCharacters: 3842,
-}
-
-const pdfTypeLabels: Record<ProcessResult["pdfType"], string> = {
-  TextBased: "Text PDF",
-  Mixed: "Mixed PDF",
-  Scanned: "Scanned PDF",
-  ImageBased: "Image PDF",
 }
 
 const statusStyles: Record<PacketStatus, { label: string; className: string; rail: string }> = {
@@ -85,12 +75,15 @@ const statusStyles: Record<PacketStatus, { label: string; className: string; rai
 
 export function DocumentIntelligence() {
   const inputRef = useRef<HTMLInputElement>(null)
+  const previewRef = useRef<ReturnType<typeof createPdfPreviewUrl> | null>(null)
   const [result, setResult] = useState<ProcessResult>(sampleResult)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState("")
   const [isDragging, setIsDragging] = useState(false)
   const summary = getQueueSummary(authorizationPackets)
-  const classification = normalizeDocumentClassification(result)
+
+  useEffect(() => () => previewRef.current?.dispose(), [])
 
   async function processFile(file?: File) {
     if (!file) return
@@ -99,6 +92,7 @@ export function DocumentIntelligence() {
       return
     }
 
+    const candidate = createPdfPreviewUrl(file)
     setError("")
     setProcessing(true)
 
@@ -108,8 +102,12 @@ export function DocumentIntelligence() {
       const response = await fetch("/api/documents/process", { method: "POST", body: formData })
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || "The document could not be processed.")
+      previewRef.current?.dispose()
+      previewRef.current = candidate
+      setPreviewUrl(candidate.url)
       setResult(payload)
     } catch (caughtError) {
+      candidate.dispose()
       setError(caughtError instanceof Error ? caughtError.message : "The document could not be processed.")
     } finally {
       setProcessing(false)
@@ -118,172 +116,35 @@ export function DocumentIntelligence() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[1480px] flex-col gap-6">
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="grid lg:grid-cols-[0.78fr_1.22fr]">
-          <div className="border-b p-5 lg:border-r lg:border-b-0 lg:p-7">
-            <div className="mb-6">
-              <div className="mb-3 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <ScanTextIcon className="size-5" />
-              </div>
-              <h2 className="text-xl font-semibold tracking-tight">Healthcare Document Intelligence</h2>
-              <p className="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
-                Turn referral packets into structured, reviewable authorization evidence.
-              </p>
-            </div>
-
-            <div
-              className={`group relative flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition-colors ${isDragging ? "border-primary bg-primary/5" : "border-border bg-muted/25 hover:border-primary/50 hover:bg-primary/[0.025]"}`}
-              onDragEnter={(event) => { event.preventDefault(); setIsDragging(true) }}
-              onDragOver={(event) => event.preventDefault()}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault()
-                setIsDragging(false)
-                void processFile(event.dataTransfer.files[0])
-              }}
-            >
-              <input
-                ref={inputRef}
-                id="healthcare-pdf"
-                className="sr-only"
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(event) => void processFile(event.target.files?.[0])}
-              />
-              <div className="mb-4 flex size-12 items-center justify-center rounded-full border bg-background text-primary shadow-sm">
-                {processing ? <LoaderCircleIcon className="size-5 animate-spin" /> : <UploadCloudIcon className="size-5" />}
-              </div>
-              <p className="text-sm font-semibold">{processing ? "Reading the document…" : "Drop a healthcare PDF here"}</p>
-              <p className="mt-1 text-xs text-muted-foreground">Referral, physician order, clinical notes, or payer form · up to 15 MB</p>
-              <button
-                type="button"
-                onClick={() => inputRef.current?.click()}
-                disabled={processing}
-                className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
-              >
-                {processing ? "Processing…" : "Choose PDF"}
-              </button>
-            </div>
-            {error ? <p className="mt-3 flex items-center gap-2 text-xs text-destructive"><AlertTriangleIcon className="size-3.5" />{error}</p> : null}
-
-            <div className="mt-5 grid grid-cols-3 gap-2">
-              {[
-                ["1", "Extract", "Text + layout"],
-                ["2", "Understand", "Clinical fields"],
-                ["3", "Validate", "Human review"],
-              ].map(([step, title, detail]) => (
-                <div key={step} className="rounded-lg border bg-background p-3">
-                  <span className="text-[10px] font-bold text-primary">{step}</span>
-                  <p className="mt-1 text-xs font-semibold">{title}</p>
-                  <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="min-w-0 bg-[#fbfbfa] p-5 lg:p-7">
-            <div className="flex flex-col justify-between gap-4 border-b pb-5 sm:flex-row sm:items-start">
-              <div className="flex min-w-0 items-start gap-3">
-                <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
-                  <FileTextIcon className="size-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold">{result.fileName}</h3>
-                    {result.documentId.startsWith("DEMO") ? (
-                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-inset ring-violet-600/10">LIVE SAMPLE</span>
-                    ) : null}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>{result.pages} pages · {result.textCharacters.toLocaleString()} text characters</span>
-                    <span className="rounded-full bg-primary/8 px-2 py-0.5 font-semibold text-primary ring-1 ring-inset ring-primary/15">
-                      {pdfTypeLabels[classification.pdfType]}
-                    </span>
-                    <span className="hidden sm:inline">Firecrawl PDF Inspector</span>
-                  </div>
-                  {classification.pagesNeedingOcr.length > 0 ? (
-                    <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-amber-700">
-                      <ScanTextIcon className="size-3.5" />
-                      OCR required on {classification.pagesNeedingOcr.length === 1 ? "page" : "pages"} {classification.pagesNeedingOcr.map((page) => page + 1).join(", ")}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${result.status === "ready" ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15" : "bg-amber-50 text-amber-700 ring-amber-600/15"}`}>
-                  {result.status === "ready" ? "Ready" : "Review needed"}
-                </span>
-                <span className="rounded-full bg-background px-2.5 py-1 text-xs font-semibold text-foreground ring-1 ring-inset ring-border">{result.confidence}% confidence</span>
-              </div>
-            </div>
-
-            <div className="py-5">
-              <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                <SparklesIcon className="size-3.5 text-primary" /> Extracted evidence
-              </div>
-              <p className="mb-5 text-sm leading-6 text-foreground/80">{result.summary}</p>
-              <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                {result.fields.map((field) => (
-                  <div key={field.label} className="min-w-0 border-b border-border/70 pb-3">
-                    <div className="mb-1 flex items-center justify-between gap-3">
-                      <span className="text-[11px] font-medium text-muted-foreground">{field.label}</span>
-                      <span className={`text-[10px] font-semibold ${field.confidence < 80 ? "text-amber-600" : "text-emerald-600"}`}>{field.confidence}%</span>
-                    </div>
-                    <p className="truncate text-sm font-medium">{field.value}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className={`rounded-xl border p-4 ${result.warnings.length ? "border-amber-200 bg-amber-50/60" : "border-emerald-200 bg-emerald-50/60"}`}>
-              <div className="flex items-start gap-3">
-                {result.warnings.length ? <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" /> : <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-600" />}
-                <div>
-                  <p className="text-xs font-semibold">{result.warnings.length ? `${result.warnings.length} evidence checks need attention` : "All required evidence checks passed"}</p>
-                  {result.warnings.map((warning) => <p key={warning} className="mt-1.5 text-xs leading-5 text-muted-foreground">• {warning}</p>)}
-                </div>
-              </div>
-            </div>
-          </div>
+    <div className="mx-auto flex max-w-[1560px] flex-col gap-6">
+      <section
+        className={`flex flex-col gap-4 rounded-2xl border bg-background p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors sm:flex-row sm:items-center sm:justify-between ${isDragging ? "border-primary bg-primary/[0.025]" : ""}`}
+        onDragEnter={(event) => { event.preventDefault(); setIsDragging(true) }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(event) => { event.preventDefault(); setIsDragging(false); void processFile(event.dataTransfer.files[0]) }}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><ScanTextIcon className="size-5" /></div>
+          <div className="min-w-0"><h2 className="text-sm font-semibold">Healthcare Document Intelligence</h2><p className="mt-0.5 truncate text-xs text-muted-foreground">Drop a PDF anywhere in this bar, or choose a new document · maximum 15 MB</p></div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {error ? <p className="max-w-xs text-xs text-destructive">{error}</p> : null}
+          <input ref={inputRef} className="sr-only" type="file" accept="application/pdf,.pdf" onChange={(event) => void processFile(event.target.files?.[0])} />
+          <button type="button" onClick={() => inputRef.current?.click()} disabled={processing} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-50">{processing ? <LoaderCircleIcon className="size-4 animate-spin" /> : <UploadCloudIcon className="size-4" />}{processing ? "Processing…" : previewUrl ? "Replace PDF" : "Choose PDF"}</button>
         </div>
       </section>
 
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(380px,0.9fr)_minmax(0,1.1fr)]">
+        <div className="min-w-0 xl:sticky xl:top-24"><PdfPreview key={previewUrl ?? "empty-preview"} url={previewUrl} fileName={result.fileName} /></div>
+        <EvidenceWorkspace result={result} />
+      </div>
+
       <section className="overflow-hidden rounded-2xl border bg-background shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="flex flex-col justify-between gap-4 border-b px-5 py-5 sm:flex-row sm:items-center lg:px-6">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">Authorization queue</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{summary.total} active packets · {summary.needsReview + summary.incomplete} require attention</p>
-          </div>
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><CheckCircle2Icon className="size-3.5 text-emerald-500" />{summary.ready} ready</span>
-            <span className="flex items-center gap-1.5"><Clock3Icon className="size-3.5 text-amber-500" />{summary.needsReview} review</span>
-            <span className="flex items-center gap-1.5"><CircleDashedIcon className="size-3.5 text-sky-500" />{summary.processing} processing</span>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <div className="min-w-[760px]">
-            <div className="grid grid-cols-[minmax(260px,1.6fr)_1fr_1fr_110px_28px] gap-4 border-b bg-muted/20 px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted-foreground">
-              <span>Patient & service</span><span>Payer</span><span>Readiness</span><span>Status</span><span />
-            </div>
-            {authorizationPackets.map((packet) => {
-              const style = statusStyles[packet.status]
-              return (
-                <div key={packet.id} className="group relative grid grid-cols-[minmax(260px,1.6fr)_1fr_1fr_110px_28px] items-center gap-4 border-b px-6 py-4 last:border-b-0 hover:bg-muted/20">
-                  <div className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${style.rail}`} />
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground">{packet.initials}</div>
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{packet.patient}</p><p className="truncate text-xs text-muted-foreground">{packet.id} · {packet.service}</p></div>
-                  </div>
-                  <div><p className="text-sm font-medium">{packet.payer}</p><p className="text-xs text-muted-foreground">Due {packet.due}</p></div>
-                  <div className="flex items-center gap-3"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${style.rail}`} style={{ width: `${packet.readiness}%` }} /></div><span className="text-xs font-semibold tabular-nums">{packet.readiness}%</span></div>
-                  <span className={`w-fit rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${style.className}`}>{style.label}</span>
-                  <ChevronRightIcon className="size-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        <div className="flex flex-col justify-between gap-4 border-b px-5 py-5 sm:flex-row sm:items-center lg:px-6"><div><h2 className="text-base font-semibold tracking-tight">Authorization queue</h2><p className="mt-1 text-xs text-muted-foreground">{summary.total} active packets · {summary.needsReview + summary.incomplete} require attention</p></div><div className="flex items-center gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-1.5"><CheckCircle2Icon className="size-3.5 text-emerald-500" />{summary.ready} ready</span><span className="flex items-center gap-1.5"><Clock3Icon className="size-3.5 text-amber-500" />{summary.needsReview} review</span><span className="flex items-center gap-1.5"><CircleDashedIcon className="size-3.5 text-sky-500" />{summary.processing} processing</span></div></div>
+        <div className="overflow-x-auto"><div className="min-w-[760px]"><div className="grid grid-cols-[minmax(260px,1.6fr)_1fr_1fr_110px_28px] gap-4 border-b bg-muted/20 px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted-foreground"><span>Patient & service</span><span>Payer</span><span>Readiness</span><span>Status</span><span /></div>
+          {authorizationPackets.map((packet) => { const style = statusStyles[packet.status]; return <div key={packet.id} className="group relative grid grid-cols-[minmax(260px,1.6fr)_1fr_1fr_110px_28px] items-center gap-4 border-b px-6 py-4 last:border-b-0 hover:bg-muted/20"><div className={`absolute inset-y-3 left-0 w-1 rounded-r-full ${style.rail}`} /><div className="flex min-w-0 items-center gap-3"><div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground">{packet.initials}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{packet.patient}</p><p className="truncate text-xs text-muted-foreground">{packet.id} · {packet.service}</p></div></div><div><p className="text-sm font-medium">{packet.payer}</p><p className="text-xs text-muted-foreground">Due {packet.due}</p></div><div className="flex items-center gap-3"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${style.rail}`} style={{ width: `${packet.readiness}%` }} /></div><span className="text-xs font-semibold tabular-nums">{packet.readiness}%</span></div><span className={`w-fit rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${style.className}`}>{style.label}</span><ChevronRightIcon className="size-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" /></div> })}
+        </div></div>
       </section>
     </div>
   )
