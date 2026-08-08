@@ -69,7 +69,7 @@ The current API processes an uploaded file in server memory and returns its anal
 ### Setup
 
 ```bash
-git clone https://github.com/harshith-eth/auth-ready.git
+git clone https://github.com/harshith-vaddiparthy/auth-ready.git
 cd auth-ready/web
 pnpm install --frozen-lockfile
 pnpm dev
